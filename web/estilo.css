@@ -54,11 +54,14 @@ dialog h2{margin:0;font-size:22px;font-weight:900;text-wrap:balance}dialog h3{fo
 .cerrar{width:44px;height:44px;font-size:28px;line-height:1;margin:-8px -8px 0 0;flex:none}
 .par{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .triple{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;margin:8px 0}.triple div{display:flex}.triple button{min-width:52px;min-height:42px;padding:4px 10px 1px;box-shadow:inset 0 0 0 1px var(--linea)}.triple button:first-child{border-radius:8px 0 0 8px}.triple button:last-child{border-radius:0 8px 8px 0}.triple [aria-pressed=true]{background:var(--azul);color:#fff}
+.barata .totem{background:#0b7a3e}.n2.barata .totem,.n1.barata .totem{background:none;color:#0b7a3e;box-shadow:inset 0 0 0 2px #0b7a3e}[data-tema=oscuro] .n2.barata .totem,[data-tema=oscuro] .n1.barata .totem{color:#6fdc9d;box-shadow:inset 0 0 0 2px #6fdc9d}
+.fav{width:100%;margin:10px 0 4px}.fav[aria-pressed=true]{background:var(--amar);color:#13202f}
 /* Marcadores */
 .gas{display:grid;place-items:center}
 .gas i{position:absolute;font-style:normal;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--azul);color:#fff;font:900 14px/1 Overpass,sans-serif;padding:7px 7px 4px;border-radius:5px;border:2px solid #fff;box-shadow:0 1px 4px #0006;white-space:nowrap}
-.gas.n2 i{background:#fff;color:#0b4aa2;border-color:#0b4aa2}.gas.n1 i{background:#e4e8ed;color:#526173;border-color:#8593a3;font-size:12px}
-.lejos .gas:not(.cerca) i{font-size:0;padding:0;width:13px;height:13px;border-radius:50%}.lejos .gas.n2:not(.cerca) i{width:10px;height:10px}.lejos .gas.n1:not(.cerca) i{width:7px;height:7px;border-width:1px}
+.gas.barata i{background:#0b7a3e}.gas.n2 i{background:#fff;color:#0b4aa2;border-color:#0b4aa2}.gas.n1 i{background:#e4e8ed;color:#526173;border-color:#8593a3;font-size:12px}
+.gas.n2.barata i{color:#0b7a3e;border-color:#0b7a3e}
+.lejos .gas:not(.cerca):not(.fav) i{font-size:0;padding:0;width:13px;height:13px;border-radius:50%}.lejos .gas.n2:not(.cerca):not(.fav) i{width:10px;height:10px}.lejos .gas.n1:not(.cerca):not(.fav) i{width:7px;height:7px;border-width:1px}
 .gas.pasada{opacity:.4}
 .gas.cerca i{background:var(--amar);color:#13202f;border-color:#13202f;font-size:17px;padding:9px 9px 6px;z-index:2}
 .gas.cerca::before{content:"";position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px;border-radius:50%;background:#ffd21f;border:3px solid #13202f;animation:pulso 1.1s ease-out infinite}
