@@ -1,3 +1,17 @@
 name: Sonda
 on: workflow_dispatch
-jobs: { s: { runs-on: ubuntu-latest, timeout-minutes: 5, steps: [ { run: 'for u in http://www.gencat.cat/transit/opendata/incidenciesGML.xml https://infocar.dgt.es/datex2/sct/SituationPublication/all/content.xml; do echo "== $u"; curl -sSL -m 40 -w "\n%{http_code} %{size_download} %{url_effective}\n" "$u" -o /tmp/x; head -c 3500 /tmp/x; done; echo' } ] } }
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          curl -sSL -m 40 -w "GML %{http_code} %{size_download} %{url_effective}\n" http://www.gencat.cat/transit/opendata/incidenciesGML.xml -o x || true
+          head -c 3000 x || true; echo
+          curl -sSL -m 60 https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v37.xml -o d
+          node -e '
+          const s=require("fs").readFileSync("d","utf8").replace(/<(\/?)[\w.-]+:/g,"<$1");
+          const r=[...s.matchAll(/<situationRecord\b[\s\S]*?<\/situationRecord>/g)].map(m=>m[0]);
+          const c={};for(const x of r){const k=[...x.matchAll(/<(\w*(?:Type|cause\w*))(?:\s[^>]*)?>([\w-]+)</g)].map(a=>a[1]+"="+a[2]).join(" ");c[k]=(c[k]||0)+1}
+          console.log(Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,45).map(([k,v])=>v+" "+k).join("\n"));
+          for(const v of ["A-43","A-4","AP-7"]){const x=r.filter(y=>y.includes(">"+v+"<"));console.log("=====",v,x.length);for(const y of x.slice(0,2))console.log(y.replace(/\s+/g," "))}'
