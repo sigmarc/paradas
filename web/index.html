@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Paradas · Terrassa–Córdoba</title>
+<meta name="description" content="Gasolineras baratas con baño y bar, a menos de 3 km de la ruta">
+<meta name="theme-color" content="#0b4aa2"><link rel="manifest" crossorigin="use-credentials" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="estilo.css"></head>
+<body>
+<div id="mapa" aria-label="Mapa de la ruta"></div>
+<header id="cartel">
+  <button id="sentido" aria-label="Cambiar el sentido del viaje"><span id="ruta-txt"></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4v14m0 0-3-3m3 3 3-3M17 20V6m0 0-3 3m3-3 3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <div id="estado" role="status"></div>
+</header>
+<nav id="botones">
+  <button id="b-centro" aria-label="Centrar en mi posición"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4" stroke="currentColor" stroke-width="2"/></svg></button>
+  <button id="b-ruta" aria-label="Ver toda la ruta"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M6 19c0-7 12-7 12-14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="6" cy="19" r="2.6" fill="currentColor"/><circle cx="18" cy="5" r="2.6" fill="currentColor"/></svg></button>
+  <button id="b-ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+</nav>
+<main id="panel">
+  <button id="asa" aria-expanded="false" aria-controls="detalle"><span></span><b class="oculto">Ampliar panel</b></button>
+  <section id="cifras" aria-label="Datos del viaje"></section>
+  <section id="proxima"></section>
+  <section id="acciones"><button id="b-viaje"></button><button id="b-bebe"></button></section>
+  <section id="detalle" hidden>
+    <div id="pestanas" role="tablist"><button role="tab" data-p="paradas">Paradas</button><button role="tab" data-p="trafico">Tráfico</button><button role="tab" data-p="viaje">Coche y viaje</button></div>
+    <div id="contenido"></div>
+  </section>
+</main>
+<dialog id="ficha"></dialog><dialog id="ajustes"></dialog>
+<script type="module" src="app.js"></script>
+</body></html>
