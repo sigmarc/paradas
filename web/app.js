@@ -7,7 +7,10 @@ const dur = m => { m = Math.max(0, Math.round(m)); return m < 60 ? `${m} min` : 
 const hora = t => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
 const titulo = s => String(s || '').toLowerCase().replace(/(^|[\s(\-/.])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
 
-const DATOS = './datos/'; // ruta y servicios: los actualiza GitHub Actions cada semana
+// GitHub Actions deja los datos en la rama "datos"; junto a la app va una copia de reserva.
+const gh = location.hostname.match(/^(.+)\.github\.io$/);
+const RAMA = gh ? `https://raw.githubusercontent.com/${gh[1]}/${location.pathname.split('/')[1]}/datos/` : './datos/';
+const dato = f => json(RAMA + f).catch(() => json('./datos/' + f));
 
 const aj = Object.assign({ aviso: 10, voz: true, factor: 1, deposito: 61, siesta: 90, reserva: 7, tema: 'auto', tomtom: '', grandes: false, soloAptas: true }, mem.get('ajustes', {}));
 const st = Object.assign({ sentido: 'ida', km: 0, litros: aj.deposito, bebe: null, salida: null, descanso: null }, mem.get('viaje', {}));
@@ -57,34 +60,33 @@ async function json(u, s = 20) { const r = await fetch(u, { signal: AbortSignal.
 async function cargarRuta() {
   let j = mem.get('ruta', null);
   if (j) usarRuta(j);
-  try { j = await json(DATOS + 'ruta.json'); } catch {
+  try { j = await dato('ruta.json'); } catch {
     if (!j) { const [ida, vuelta] = await Promise.all([[N.ORIGEN, N.DESTINO], [N.DESTINO, N.ORIGEN]].map(([a, b]) => json(N.urlRuta(a, b), 40).then(N.rutaDesdeOsrm))); j = { ida, vuelta }; }
   }
   if (JSON.stringify(j) !== JSON.stringify(mem.get('ruta', null)) || !rutas) { mem.set('ruta', j); usarRuta(j); }
 }
 function usarRuta(j) { rutas = { ida: new N.Ruta(j.ida), vuelta: new N.Ruta(j.vuelta) }; ruta = rutas[st.sentido]; st.km = Math.min(st.km, ruta.total); pintaRuta(); }
 async function cargarPrecios() {
-  // Directo del Ministerio desde el móvil; si no se puede, a través de Cloudflare; si no, los últimos guardados.
+  // Directo del Ministerio desde el móvil; si no se puede, los últimos guardados.
   precios = mem.get('precios', null); if (precios) recalcular();
-  for (const url of [p => N.MINISTERIO + p + '/1', p => 'api/precios?p=' + p]) try {
-    const r = await Promise.all(N.PROVINCIAS.map(p => json(url(p), 25)));
+  try {
+    const r = await Promise.all(N.PROVINCIAS.map(p => json(N.MINISTERIO + p + '/1', 25)));
     const l = N.cercaDeRuta(r.flatMap(N.leerMinisterio), Object.values(rutas)); if (!l.length) throw 0;
-    precios = { ts: Date.now(), l }; mem.set('precios', precios); return recalcular();
+    precios = { ts: Date.now(), l }; mem.set('precios', precios); if (error.startsWith('Sin precios')) error = ''; return recalcular();
   } catch {}
 }
-async function cargarLugares() { try { lugares = (await json(DATOS + 'lugares.json')).l; mem.set('lugares', lugares); } catch { lugares = mem.get('lugares', []); } recalcular(); }
+async function cargarLugares() { try { lugares = (await dato('lugares.json')).l; mem.set('lugares', lugares); } catch { lugares = mem.get('lugares', []); } recalcular(); }
 async function cargarTrafico() {
-  const r = await Promise.allSettled(['dgt', 'sct'].map(async f => {
-    const h = await fetch('api/trafico?f=' + f, { signal: AbortSignal.timeout(30000) }); if (!h.ok) throw new Error(h.status);
-    const x = await h.text(); return { ts: N.fechaDatex(x) || Date.now(), l: N.leerDatex(x, f) };
-  }));
+  const r = await Promise.allSettled(['dgt', 'sct'].map(f => json(`${RAMA}trafico-${f}.json?${Math.floor(Date.now() / 12e4)}`)));
   const ok = r.filter(x => x.status === 'fulfilled').map(x => x.value);
   if (ok.length) { trafTs = { ts: Math.min(...ok.map(x => x.ts)), falta: ok.length < 2 ? (r[0].status === 'rejected' ? 'de fuera de Cataluña' : 'de Cataluña') : '' }; trafBruto = ok.flatMap(x => x.l); incid = N.incidenciasEnRuta(trafBruto, ruta); }
   pintaIncid(); pinta();
 }
 function recalcular() {
-  if (!ruta || !precios) return;
-  est = N.fusionar(precios.l, lugares, ruta, st.sentido).map(e => { const m = mis[e.id] || {}; const x = { ...e, ...Object.fromEntries(['bar', 'bano'].filter(k => m[k]).map(k => [k, m[k]])), mio: m, cambiador: m.cambiador === 'si' || (e.cambiador && m.cambiador !== 'no') }; x.n = N.nivel(x); return x; });
+  if (!ruta || !precios && !lugares.length) return;
+  // Sin precios todavía: se muestran las gasolineras de OpenStreetMap, sin precio.
+  const base = precios?.l.length ? precios.l : lugares.map(l => ({ id: 'o' + l.id, marca: l.marca || 'Gasolinera', dir: '', loc: '', hor: '', la: l.la, lo: l.lo, eur: null }));
+  est = N.fusionar(base, lugares, ruta, st.sentido).map(e => { const m = mis[e.id] || {}; const x = { ...e, ...Object.fromEntries(['bar', 'bano'].filter(k => m[k]).map(k => [k, m[k]])), mio: m, cambiador: m.cambiador === 'si' || (e.cambiador && m.cambiador !== 'no') }; x.n = N.nivel(x); return x; });
   pintaGas(); pinta();
 }
 const visibles = () => est.filter(e => !e.mio.oculta && (aj.grandes || e.tipo !== 'grande'));
@@ -95,7 +97,7 @@ function delante(max = Infinity) {
   return visibles().filter(e => e.km > st.km + .3 && e.km - st.km <= max).map(e => { const min = ruta.tramo(st.km, e.km).min + e.desvio / 50 * 60; return { ...e, min, ab: N.abierta(e.hor, new Date(ahora() + min * 6e4)) }; });
 }
 const sirve = e => e.n === 3 && e.ab !== false;
-const media = () => { const l = est.map(e => e.eur); return l.length ? l.reduce((a, b) => a + b) / l.length : 0; };
+const media = () => { const l = est.map(e => e.eur).filter(Boolean); return l.length ? l.reduce((a, b) => a + b) / l.length : 0; };
 function mover(k) {
   k = Math.max(0, Math.min(ruta.total, k));
   if (k > st.km) st.litros = Math.max(0, st.litros - ruta.tramo(st.km, k, aj.factor).litros);
@@ -112,7 +114,7 @@ function avisos() {
   if (nueva) {
     c.forEach(e => avisadas.add(st.sentido + e.id));
     navigator.vibrate?.([200, 100, 200]);
-    decir(`A ${Math.round(nueva.km - st.km)} kilómetros, ${nueva.marca}, con baño y bar. Gasolina a ${dec(nueva.eur, 2)} euros.`);
+    decir(`A ${Math.round(nueva.km - st.km)} kilómetros, ${nueva.marca}, con baño y bar. ${nueva.eur ? `Gasolina a ${dec(nueva.eur, 2)} euros.` : ''}`);
   }
 }
 
@@ -122,13 +124,13 @@ function pintaGas() {
   capaGas.clearLayers(); marcas = [];
   for (const e of visibles()) {
     if (aj.soloAptas && e.n === 1) continue;
-    const m = L.marker([e.la, e.lo], { icon: icono(`gas n${e.n}`, dec(e.eur, 2)), zIndexOffset: e.n * 300, title: e.marca, alt: `${e.marca}, ${eur(e.eur)}` }).on('click', () => ficha(e.id)).addTo(capaGas);
+    const m = L.marker([e.la, e.lo], { icon: icono(`gas n${e.n}`, e.eur ? dec(e.eur, 2) : '?'), zIndexOffset: e.n * 300, title: e.marca, alt: e.marca }).on('click', () => ficha(e.id)).addTo(capaGas);
     marcas.push({ id: e.id, km: e.km, get el() { return m.getElement(); } });
   }
 }
 function pintaIncid() { capaInc.clearLayers(); for (const i of incid) L.marker([i.la, i.lo], { icon: icono(`aviso g${i.g}`, ''), zIndexOffset: 1200, title: i.que }).on('click', () => { pest = 'trafico'; abrir(true); }).addTo(capaInc); }
 const serv = e => [e.bano === 'si' ? 'baño' : e.bano === 'prob' ? 'baño (por el bar)' : e.bano === 'no' ? 'sin baño' : 'baño sin confirmar', e.bar === 'si' ? (e.barInfo?.m > 60 ? `bar a ${e.barInfo.m} m` : 'bar') : e.bar === 'no' ? 'sin bar' : 'bar sin confirmar', e.cambiador ? 'cambiador' : ''].filter(Boolean).join(', ');
-const fila = (e, et = '') => `<button class="parada n${e.n}" data-id="${esc(e.id)}"><span class="totem">${dec(e.eur, 3)}</span><span class="nom">${esc(titulo(e.marca))}, ${esc(titulo(e.loc))}</span><span class="en">${dur(e.min)}</span><span class="sub">${et ? `<span class="eti">${et}</span> ` : ''}${Math.round(e.km - st.km)} km, desvío ${dec(e.desvio)} km, ${serv(e)}${e.ab === false ? ', <b>cerrada a esa hora</b>' : ''}</span></button>`;
+const fila = (e, et = '') => `<button class="parada n${e.n}" data-id="${esc(e.id)}"><span class="totem">${e.eur ? dec(e.eur, 3) : '?'}</span><span class="nom">${esc([e.marca, e.loc].filter(Boolean).map(titulo).join(', '))}</span><span class="en">${dur(e.min)}</span><span class="sub">${et ? `<span class="eti">${et}</span> ` : ''}${Math.round(e.km - st.km)} km, desvío ${dec(e.desvio)} km, ${serv(e)}${e.ab === false ? ', <b>cerrada a esa hora</b>' : ''}</span></button>`;
 const cifra = (v, u, t, mal) => `<div class="cifra ${mal ? 'mal' : ''}"><b>${v}${u ? ` <small>${u}</small>` : ''}</b><span>${t}</span></div>`;
 function pinta() {
   $('#ruta-txt').textContent = st.sentido === 'ida' ? 'Terrassa → Córdoba' : 'Córdoba → Terrassa';
@@ -167,9 +169,9 @@ function pintaDetalle() {
   document.querySelectorAll('#pestanas button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === pest));
   const c = $('#contenido');
   if (pest === 'paradas') {
-    let l = delante(); const buenas = l.filter(sirve).slice(0, 6), barata = buenas.length > 1 ? buenas.reduce((a, b) => b.eur < a.eur ? b : a).id : null, cerca = l.find(sirve)?.id;
+    let l = delante(); const buenas = l.filter(sirve).slice(0, 6), barata = buenas.length > 1 && buenas.every(e => e.eur) ? buenas.reduce((a, b) => b.eur < a.eur ? b : a).id : null, cerca = l.find(sirve)?.id;
     l = l.filter(e => aj.soloAptas ? e.n === 3 : true).slice(0, 40);
-    c.innerHTML = `<div class="filtros"><button data-f="1" aria-pressed="${aj.soloAptas}">Con baño y bar</button><button data-f="0" aria-pressed="${!aj.soloAptas}">Todas</button><button data-f="g" aria-pressed="${aj.grandes}">Grandes marcas</button></div>` + (l.map(e => fila(e, e.id === barata ? 'La más barata de las próximas' : e.id === cerca ? 'La primera' : '')).join('') || '<p class="nota">No hay ninguna por delante. Prueba con «Todas».</p>') + (precios ? `<p class="nota">Precios de gasolina 95 del Ministerio, ${new Date(precios.ts).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Servicios según OpenStreetMap.</p>` : '');
+    c.innerHTML = `<div class="filtros"><button data-f="1" aria-pressed="${aj.soloAptas}">Con baño y bar</button><button data-f="0" aria-pressed="${!aj.soloAptas}">Todas</button><button data-f="g" aria-pressed="${aj.grandes}">Grandes marcas</button></div>` + (l.map(e => fila(e, e.id === barata ? 'La más barata de las próximas' : e.id === cerca ? 'La primera' : '')).join('') || '<p class="nota">No hay ninguna por delante. Prueba con «Todas».</p>') + (!precios?.l.length ? '<p class="nota"><b>El Ministerio no responde: no hay precios.</b> Se reintenta al volver a abrir la app.</p>' : `<p class="nota">Precios de gasolina 95 del Ministerio, ${new Date(precios.ts).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Servicios según OpenStreetMap.</p>`);
   } else if (pest === 'trafico') {
     const l = incid.filter(i => i.hasta > st.km), v = trafTs && (Date.now() - trafTs.ts) / 6e4;
     c.innerHTML = (l.map(i => `<div class="inc"><b class="g${i.g}">${i.que}${i.via ? ' en ' + esc(i.via) : ''}</b><b>${Math.max(0, Math.round(i.km - st.km))} km</b><span>${i.hasta - i.km > 1 ? `Tramo de ${Math.round(i.hasta - i.km)} km. ` : ''}${esc(i.texto)}${i.desde ? ` Desde las ${hora(i.desde)}.` : ''} Puede afectar solo al sentido contrario.</span></div>`).join('') || (trafTs ? '<p>No hay incidencias publicadas en lo que queda de ruta.</p>' : '<p>No hay datos de tráfico disponibles. Consulta Google Maps o Waze.</p>'))
@@ -190,14 +192,14 @@ function ficha(id) {
   const f = $('#ficha'), m = media(), ah = (m - e.eur) * 45, fin = st.sentido === 'ida' ? N.DESTINO : N.ORIGEN, ab = N.abierta(e.hor, new Date(e.km > st.km ? llegada(e.km) : ahora()));
   const tri = (k, t, v) => `<div class="triple"><span>${t}</span><div data-k="${k}">${[['si', 'Sí'], ['no', 'No'], ['', 'No sé']].map(([a, b]) => `<button data-v="${a}" aria-pressed="${(v || '') === a}">${b}</button>`).join('')}</div></div>`;
   f.innerHTML = `<div class="cab"><h2>${esc(titulo(e.marca))}</h2><button class="cerrar" aria-label="Cerrar">×</button></div>
-  <p class="nota" style="margin-top:2px">${esc(titulo(e.dir))}, ${esc(titulo(e.loc))}</p>
-  <div class="dato"><span>Gasolina 95</span><b>${eur(e.eur)}</b></div>
-  <div class="dato"><span>Llenando 45 l, frente a la media</span><b>${ah >= 0 ? 'ahorras ' : 'pagas de más '}${eur(Math.abs(ah), 2)}</b></div>
+  <p class="nota" style="margin-top:2px">${esc([e.dir, e.loc].filter(Boolean).map(titulo).join(', '))}</p>
+  <div class="dato"><span>Gasolina 95</span><b>${e.eur ? eur(e.eur) : 'sin precio ahora'}</b></div>
+  ${e.eur ? `<div class="dato"><span>Llenando 45 l, frente a la media</span><b>${ah >= 0 ? 'ahorras ' : 'pagas de más '}${eur(Math.abs(ah), 2)}</b></div>` : ''}
   <div class="dato"><span>Desvío desde la vía</span><b>${dec(e.desvio)} km${e.aprox ? ' (aprox.)' : ''}</b></div>
   <div class="dato"><span>Servicios</span><b>${serv(e)}${e.barInfo?.n ? `: ${esc(e.barInfo.n)}` : ''}</b></div>
   <div class="dato"><span>Horario</span><b>${esc(e.hor || 'sin datos')}${ab === false ? '<br>Cerrada cuando llegues' : ''}</b></div>
   <div class="par"><a class="pri" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination=${e.la},${e.lo}">Ir con Google Maps</a><a class="sec" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${e.la},${e.lo}&navigate=yes">Ir con Waze</a></div>
-  <p style="margin:12px 0 0"><a style="color:var(--enlace)" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`gasolinera ${e.marca} ${e.dir} ${e.loc}`)}">Ver fotos y opiniones en Google Maps</a></p>
+  <p style="margin:12px 0 0"><a style="color:var(--enlace)" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.dir ? `gasolinera ${e.marca} ${e.dir} ${e.loc}` : `${e.la},${e.lo}`)}">Ver fotos y opiniones en Google Maps</a></p>
   <h3>¿La conoces? Corrige lo que falle</h3>${tri('bano', 'Baño', e.mio.bano)}${tri('bar', 'Bar', e.mio.bar)}${tri('cambiador', 'Cambiador', e.mio.cambiador)}
   <label class="si"><input type="checkbox" id="oculta" ${e.mio.oculta ? 'checked' : ''}>No volver a mostrarla</label>`;
   f.onclick = ev => {
@@ -296,6 +298,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 (async () => {
   try { await cargarRuta(); } catch { if (!ruta) { error = 'No he podido cargar la ruta. Comprueba la conexión y vuelve a abrir la app.'; return pinta(); } }
   pinta(); verRuta();
-  await Promise.all([cargarLugares(), cargarPrecios(), cargarTrafico()]); recalcular(); if (!precios) { precios = { ts: 0, l: [] }; } pinta();
+  await Promise.all([cargarLugares(), cargarPrecios(), cargarTrafico()]); recalcular(); if (!precios) { precios = { ts: 0, l: [] }; if (est.length) error = 'Sin precios: el Ministerio no responde'; recalcular(); } pinta();
   setInterval(cargarTrafico, 5 * 6e4); setInterval(cargarPrecios, 3 * 36e5); setInterval(() => { if (modo !== 'sim') pinta(); }, 15000);
 })();

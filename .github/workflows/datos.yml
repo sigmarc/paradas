@@ -1,21 +1,28 @@
-name: Ruta y servicios
+name: Datos (precios, servicios y tráfico)
 on:
-  # Cada noche, pero solo descarga lo que falla o ha caducado (servicios: 6 días; ruta: 30).
-  schedule: [{ cron: '23 3 * * *' }]
+  schedule: [{ cron: '7,22,37,52 * * * *' }]
   workflow_dispatch:
-  push: { branches: [main], paths: ['scripts/**', '.github/workflows/datos.yml'] }
-permissions: { contents: write }
+  push: { branches: [main], paths: ['scripts/**', 'web/nucleo.js', '.github/workflows/datos.yml'] }
+permissions: { contents: write, actions: write }
 concurrency: { group: datos, cancel-in-progress: false }
 jobs:
   datos:
+    # En privado no se ejecuta sola, para no gastar minutos.
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.private != true
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: node scripts/actualizar.mjs web/datos
-      - name: Guardar los cambios
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Recuperar los datos anteriores
+        run: git fetch --depth 1 origin datos && mkdir -p salida && git archive FETCH_HEAD | tar -x -C salida || cp -r web/datos salida
+      - run: node scripts/actualizar.mjs salida
+      - name: Publicar en la rama datos (un único commit)
         run: |
-          git add web/datos
-          git diff --cached --quiet && exit 0
-          git -c user.name=datos -c user.email=datos@users.noreply.github.com commit -qm "Actualizar ruta y servicios"
-          git pull -q --rebase && git push -q
+          cd salida && git init -q -b datos && git add -A
+          git -c user.name=datos -c user.email=datos@users.noreply.github.com commit -qm "Datos $(date -u +%FT%RZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" datos
+      - name: Evitar que GitHub pause la tarea por inactividad
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/datos.yml/enable" || true
+        env: { GH_TOKEN: '${{ github.token }}' }
