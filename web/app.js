@@ -145,8 +145,10 @@ function pinta() {
     const fin = b.desde + aj.siesta * 6e4; p = buenas.find(e => ahora() + e.min * 6e4 >= fin - 5 * 6e4) || buenas.at(-1);
     rot = `Duerme desde hace ${dur((ahora() - b.desde) / 6e4)}. Parada prevista al despertar:`;
   } else { p = buenas[0]; rot = 'Próxima parada con baño y bar:'; }
-  if (p && !b?.duerme && p.min > 90 || !p) { const o = d.find(e => e.n === 2 && e.ab !== false); if (o && !p) { p = o; rot = 'Próxima parada, servicios sin confirmar:'; } }
-  h = p ? `<p class="rot">${rot}</p>${fila(p)}` : `<p class="rot">${!precios ? 'Cargando gasolineras…' : est.length ? 'No quedan paradas de este tipo en la ruta.' : 'No hay precios disponibles ahora mismo.'}</p>`;
+  let antes = ''; const o = d.find(e => e.n === 2 && e.ab !== false);
+  if (o && !p) { p = o; rot = 'Próxima parada, servicios sin confirmar:'; }
+  else if (o && !b?.duerme && p.min > 45 && o.min < p.min - 15) antes = `<p class="rot" style="margin-top:8px">Antes, con servicios sin confirmar:</p>${fila(o)}`;
+  h = p ? `<p class="rot">${rot}</p>${fila(p)}${antes}` : `<p class="rot">${!precios ? 'Cargando gasolineras…' : est.length ? 'No quedan paradas de este tipo en la ruta.' : 'No hay precios disponibles ahora mismo.'}</p>`;
   $('#proxima').innerHTML = h;
   $('#b-viaje').textContent = modo === 'plan' ? 'Iniciar viaje' : modo === 'sim' ? 'Parar simulación' : 'Terminar viaje';
   $('#b-bebe').textContent = b?.duerme ? 'Se ha despertado' : 'Se ha dormido';

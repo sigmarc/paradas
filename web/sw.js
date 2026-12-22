@@ -1,4 +1,4 @@
-const V = 'app-1', MAPA = 'mapa-1', TOPE = 600;
+const V = 'app-2', MAPA = 'mapa-1', TOPE = 600;
 const BASE = ['./', 'index.html', 'estilo.css', 'app.js', 'nucleo.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'fuentes/overpass-latin-400-normal.woff2', 'fuentes/overpass-latin-700-normal.woff2', 'fuentes/overpass-latin-900-normal.woff2', 'manifest.webmanifest', 'icono-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== MAPA).map(x => caches.delete(x)))).then(() => self.clients.claim())));
