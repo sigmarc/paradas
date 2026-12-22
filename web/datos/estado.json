@@ -1,1 +1,1 @@
-{"ruta":{"ok":1797929655027,"nota":"869 km"},"precios":{"error":"energia.serviciosmin.gob.es: UND_ERR_CONNECT_TIMEOUT","fallo":1797929679999},"lugares":{"error":"Overpass no responde","fallo":1797929743291}}
+{"ruta": {"ok": 1797929655027, "nota": "869 km"}, "lugares": {"error": "Overpass no responde", "fallo": 1797929743291}}

@@ -1,6 +1,7 @@
 name: Ruta y servicios
 on:
-  schedule: [{ cron: '23 3 * * 1' }]
+  # Cada noche, pero solo descarga lo que falla o ha caducado (servicios: 6 días; ruta: 30).
+  schedule: [{ cron: '23 3 * * *' }]
   workflow_dispatch:
   push: { branches: [main], paths: ['scripts/**', '.github/workflows/datos.yml'] }
 permissions: { contents: write }

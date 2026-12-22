@@ -37,25 +37,30 @@ await paso('ruta', 24 * 30, async () => {
   guardar('ruta.json', { ida, vuelta: await pedir(N.DESTINO, N.ORIGEN) }); rutas = null;
   return `${Math.round(cargarRutas().ida.total)} km`;
 });
-// Solo para medir el desvío de gasolineras que no estén en OpenStreetMap; los precios los pide la app.
-await paso('precios', 24 * 6, async () => {
-  const r = Object.values(cargarRutas()); let l = [];
-  for (const p of N.PROVINCIAS) l.push(...N.cercaDeRuta(N.leerMinisterio(await bajar(N.MINISTERIO + p + '/1', { headers: { Accept: 'application/json' }, n: 2 })), r));
-  if (l.length < 50) throw new Error('muy pocas gasolineras: ' + l.length);
-  guardar('precios.json', { ts: Date.now(), l }); return l.length + ' gasolineras';
-});
 await paso('lugares', 24 * 6, async () => {
   const r = cargarRutas(), pts = []; for (let k = 0; k <= r.ida.total; k += 2) pts.push(r.ida.punto(k));
-  const bruto = new Map(), TROZO = 45;
-  for (let i = 0; i < pts.length - 1; i += TROZO - 1) {
-    const linea = pts.slice(i, i + TROZO).map(p => `${p.la.toFixed(4)},${p.lo.toFixed(4)}`).join(',');
-    const q = `[out:json][timeout:120];nwr[amenity=fuel](around:3300,${linea})->.f;.f out center tags;nwr[amenity~"^(toilets|cafe|restaurant|bar|fast_food|pub)$"](around.f:130);out center tags;`;
-    let j; for (const h of ['https://overpass-api.de', 'https://overpass.private.coffee']) {
-      try { j = await bajar(h + '/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: q }), s: 150, n: 2 }); if (j.remark) throw new Error(j.remark); break; } catch (e) { j = null; console.log('  ', e.message); }
+  const bruto = new Map();
+  const overpass = async q => {
+    for (let v = 0; v < 4; v++) for (const h of ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
+      try {
+        const t = await bajar(h, { json: false, n: 1, s: 90, method: 'POST', body: new URLSearchParams({ data: `[out:json][timeout:60];${q}` }) });
+        if (t[0] !== '{') throw new Error(t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(-250));
+        const j = JSON.parse(t); if (j.remark) throw new Error(j.remark);
+        for (const e of j.elements) bruto.set(e.type[0] + e.id, e); return j.elements;
+      } catch (e) { console.log('  ', new URL(h).host, e.message); await espera(3000 + v * 8000); }
     }
-    if (!j) throw new Error('Overpass no responde');
-    for (const e of j.elements) bruto.set(e.type[0] + e.id, e); await espera(3000);
-  }
+    throw new Error('Overpass no responde');
+  };
+  const trozos = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
+  // Rectángulos de 20 km de ruta: mucho más ligero para el servidor que buscar a lo largo de una línea.
+  const cajas = trozos(pts, 10).map(t => { const la = t.map(p => p.la), lo = t.map(p => p.lo); return `nwr[amenity=fuel](${(Math.min(...la) - .035).toFixed(3)},${(Math.min(...lo) - .045).toFixed(3)},${(Math.max(...la) + .035).toFixed(3)},${(Math.max(...lo) + .045).toFixed(3)});`; });
+  let gas = [];
+  for (const c of trozos(cajas, 8)) { gas.push(...await overpass(`(${c.join('')});out center tags;`)); await espera(2000); }
+  const pos = e => ({ la: e.lat ?? e.center?.lat, lo: e.lon ?? e.center?.lon });
+  const cerca = new Set(N.cercaDeRuta(gas.map(e => ({ ...pos(e), k: e.type[0] + e.id })), Object.values(r)).map(e => e.k));
+  for (const k of [...bruto.keys()]) if (!cerca.has(k)) bruto.delete(k);
+  gas = [...bruto.values()]; console.log('  ', gas.length, 'gasolineras cerca de la ruta');
+  for (const t of trozos(gas, 60)) { await overpass(`(${t.map(e => { const p = pos(e); return `nwr[amenity~"^(toilets|cafe|restaurant|bar|fast_food|pub)$"](around:130,${p.la.toFixed(5)},${p.lo.toFixed(5)});`; }).join('')});out center tags;`); await espera(2000); }
   const todo = [...bruto].map(([id, e]) => ({ id, la: e.lat ?? e.center?.lat, lo: e.lon ?? e.center?.lon, t: e.tags || {} })).filter(e => e.la);
   const fuel = todo.filter(e => e.t.amenity === 'fuel'), resto = todo.filter(e => e.t.amenity !== 'fuel');
   const lug = fuel.map(f => {
@@ -68,7 +73,6 @@ await paso('lugares', 24 * 6, async () => {
       cc: [f, ...c].some(x => /^(yes|room|limited)$/.test(x.t.changing_table || '')), tienda: !!f.t.shop && f.t.shop !== 'no',
     };
   });
-  for (const m of leer('precios.json', { l: [] }).l) if (!lug.some(x => N.km(x, m) < 0.15)) lug.push({ id: 'm' + m.id, la: m.la, lo: m.lo, marca: m.marca });
   // Desvío real por carretera: ir de 12 km antes a 12 km después, con y sin la parada. La mitad del extra es la distancia a la vía.
   const previo = new Map(leer('lugares.json', { l: [] }).l.map(x => [x.id, x]));
   for (const s of ['ida', 'vuelta']) {
