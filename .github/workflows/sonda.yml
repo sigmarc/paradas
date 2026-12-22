@@ -1,0 +1,3 @@
+name: Sonda
+on: workflow_dispatch
+jobs: { s: { runs-on: ubuntu-latest, timeout-minutes: 5, steps: [ { run: 'for u in http://www.gencat.cat/transit/opendata/incidenciesGML.xml https://infocar.dgt.es/datex2/sct/SituationPublication/all/content.xml; do echo "== $u"; curl -sSL -m 40 -w "\n%{http_code} %{size_download} %{url_effective}\n" "$u" -o /tmp/x; head -c 3500 /tmp/x; done; echo' } ] } }
