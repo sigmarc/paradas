@@ -96,10 +96,10 @@ await paso('lugares', 24 * 6, async () => {
   return `${lug.length} lugares, ${lug.filter(x => x.bar).length} con bar, ${lug.filter(x => x.d).length} con desvío medido`;
 });
 const DGT = ['https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v37.xml', 'https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml'];
-const SCT = ['https://infocar.dgt.es/datex2/sct/SituationPublication/all/content.xml', 'http://infocar.dgt.es/datex2/sct/SituationPublication/all/content.xml'];
+const SCT = ['http://www.gencat.cat/transit/opendata/incidenciesGML.xml'];
 for (const [nombre, urls] of [['dgt', DGT], ['sct', SCT]]) await paso(nombre, 0, async () => {
   let err; for (const u of urls) try {
-    const x = await bajar(u, { json: false, n: 1 }), l = N.leerDatex(x, nombre), r = cargarRutas();
+    const x = await bajar(u, { json: false, n: 1 }), l = nombre === 'sct' ? N.leerSct(x) : N.leerDatex(x, nombre), r = cargarRutas();
     const c = l.filter(i => i.pts.some(p => r.ida.proyectar(p).dist < 0.5 || r.vuelta.proyectar(p).dist < 0.5));
     guardar(`trafico-${nombre}.json`, { ts: N.fechaDatex(x) || Date.now(), l: c }); return `${c.length} en ruta de ${l.length}`;
   } catch (e) { err = e; }

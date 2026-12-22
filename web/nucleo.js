@@ -165,11 +165,11 @@ export function nivel(e) {
 
 // ---------- Tráfico (DATEX II, cualquiera de sus versiones) ----------
 const CAUSAS = [
-  [/accident|collision|crash/i, 'Accidente', 3], [/roadClosed|carriagewayClos|closed/i, 'Vía cortada', 3],
+  [/\baccident|collision/i, 'Accidente', 3], [/roadMaintenance|MaintenanceWorks|ConstructionWorks|roadworks/i, 'Obras', 1],
   [/queu|stationary|congest|slowTraffic|heavyTraffic|abnormalTraffic/i, 'Retención', 2],
-  [/obstruct|obstacle|animal|vehicleObst|brokenDown|breakdown/i, 'Obstáculo en la vía', 2],
-  [/snow|\bice|blackIce|\bicy/i, 'Nieve o hielo', 2], [/fog|visibility/i, 'Niebla', 2], [/winds?\b/i, 'Viento fuerte', 2], [/heavyRain|\brain|flood|water/i, 'Lluvia o agua', 2],
-  [/roadwork|maintenance|construction|resurfac/i, 'Obras', 1], [/lane|narrow|singleAlternate/i, 'Carril cortado', 1],
+  [/vehicleStuck|vehicleObstruction|brokenDown|breakdown/i, 'Vehículo detenido', 1], [/infrastructureDamage|damagedRoad/i, 'Firme en mal estado', 1],
+  [/snow/i, 'Nieve', 2], [/frost|\bice|blackIce|\bicy/i, 'Hielo', 2], [/\bfog|visibility/i, 'Niebla', 2], [/winds?\b/i, 'Viento fuerte', 2], [/\brain|heavyRain|flood/i, 'Lluvia', 2],
+  [/obstruct|objectOnTheRoad|rockfall|animal/i, 'Obstáculo en la vía', 2], [/laneClosures|narrowLanes|singleAlternate/i, 'Carril cortado', 1],
 ];
 const sinPrefijo = x => x.replace(/<(\/?)[\w.-]+:/g, '<$1').replace(/\s[\w.-]+:type=/g, ' type=');
 const etiqueta = (x, n) => x.match(new RegExp(`<${n}(?:\\s[^>]*)?>\\s*([^<]+?)\\s*</${n}>`))?.[1];
@@ -186,20 +186,45 @@ export function leerDatex(xml, fuente, ahora = Date.now()) {
     if (!la.length || la.length !== lo.length) continue;
     const pistas = [m[1].match(/type="(?:[\w.-]+:)?([^"]+)"/)?.[1], ...[...c.matchAll(/<(\w*(?:Type|cause\w*|Cause\w*))(?:\s[^>]*)?>\s*([\w-]+)\s*</g)].map(a => a[2])].filter(Boolean).join(' ');
     const k = CAUSAS.find(([re]) => re.test(pistas)) || [0, 'Incidencia', 1];
+    const corte = /\broadClosed\b/.test(pistas), vieja = ini && ahora - Date.parse(ini) > 864e5 && /Accidente|Vehículo|Obstáculo/.test(k[1]);
     out.push({
-      id: m[1].match(/\bid="([^"]+)"/)?.[1] || `${la[0]},${lo[0]}`, que: k[1], g: k[2], pts: la.map((a, i) => ({ la: a, lo: lo[i] })),
-      via: etiqueta(c, 'roadName') || etiqueta(c, 'roadNumber') || '', texto: (etiqueta(c, 'value') || '').slice(0, 160), desde: ini || null, fuente,
+      id: m[1].match(/\bid="([^"]+)"/)?.[1] || `${la[0]},${lo[0]}`, que: corte ? k[1] + ', vía cortada' : k[1], g: corte ? 3 : vieja ? 1 : k[2], pts: la.map((a, i) => ({ la: a, lo: lo[i] })),
+      via: etiqueta(c, 'roadName') || etiqueta(c, 'roadNumber') || '', texto: (etiqueta(c, 'value') || '').slice(0, 160), desde: ini || null, rumbo: etiqueta(c, 'tpegDirection') || null, fuente,
     });
   }
   return out;
 }
-export function incidenciasEnRuta(l, ruta, max = 0.35) {
+// Servei Català de Trànsit (GML de la Generalitat).
+export function leerSct(xml) {
+  if (!/FeatureCollection/.test(xml)) throw new Error('No parece el GML del SCT');
+  const out = [];
+  for (const m of sinPrefijo(xml).matchAll(/<mct2_v_afectacions_data\b[^>]*>([\s\S]*?)<\/mct2_v_afectacions_data>/g)) {
+    const e = n => etiqueta(m[1], n) || '', [lo, la] = e('coordinates').split(',').map(Number); if (!la || !lo) continue;
+    const t = e('descripcio_tipus'), todo = `${t} ${e('causa')} ${e('descripcio')}`, n = +e('nivell');
+    const k = /accident/i.test(todo) ? ['Accidente', 3] : /retenc/i.test(t) ? (n >= 3 ? ['Retención', 2] : ['Tráfico intenso', 1]) : /obres/i.test(todo) ? ['Obras', 1] : /meteo|neu|pluja|boira|vent/i.test(todo) ? ['Meteorología', 2] : /cons/i.test(t) ? ['Conos en la calzada', 1] : ['Incidencia', 1];
+    const via = e('carretera'), s = e('sentit'), f = Date.parse(e('data'));
+    // En la AP-7 los kilómetros crecen hacia el sur, es decir, hacia Córdoba.
+    const sentido = !/^AP?-7$/.test(via) ? null : /^creixent/i.test(s) ? 'ida' : /^decreixent/i.test(s) ? 'vuelta' : null;
+    out.push({ id: e('identificador'), que: /tallad|tancad/i.test(e('descripcio')) && /calçada|carretera|via /i.test(e('descripcio')) ? k[0] + ', vía cortada' : k[0], g: k[1], pts: [{ la, lo }], via, texto: `${e('cap_a') ? `Hacia ${e('cap_a')}. ` : ''}${e('descripcio')}`.slice(0, 160), desde: f ? new Date(f).toISOString() : null, sentido, fuente: 'sct' });
+  }
+  return out;
+}
+// ¿Va en nuestro sentido? true / false / null (no se sabe)
+function mismoSentido(i, ruta, k, nombre) {
+  if (i.sentido) return i.sentido === nombre;
+  const r = (i.rumbo || '').toLowerCase(); if (!/bound/.test(r)) return null;
+  const x = /east/.test(r) - /west/.test(r), y = /north/.test(r) - /south/.test(r), a = ruta.punto(k - 6), b = ruta.punto(k + 6);
+  const dx = (b.lo - a.lo) * Math.cos(a.la * rad), dy = b.la - a.la, c = (x * dx + y * dy) / (Math.hypot(x, y) * Math.hypot(dx, dy) || 1);
+  return Math.abs(c) < 0.25 ? null : c > 0;
+}
+export function incidenciasEnRuta(l, ruta, nombre, max = 0.35) {
   const vistas = new Set(), out = [];
-  for (const i of l) {
+  for (const i of [...l].sort((a, b) => b.g - a.g)) {
     const q = i.pts.map(p => ({ p, ...ruta.proyectar(p) })).filter(z => z.dist <= max).sort((a, b) => a.km - b.km);
     if (!q.length) continue;
+    const seguro = mismoSentido(i, ruta, q[0].km, nombre); if (seguro === false) continue;
     const clave = i.que + Math.round(q[0].km); if (vistas.has(clave)) continue; vistas.add(clave);
-    out.push({ ...i, km: q[0].km, hasta: q.at(-1).km, la: q[0].p.la, lo: q[0].p.lo });
+    out.push({ ...i, seguro, km: q[0].km, hasta: q.at(-1).km, la: q[0].p.la, lo: q[0].p.lo });
   }
   return out.sort((a, b) => a.km - b.km);
 }

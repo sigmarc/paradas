@@ -23,7 +23,16 @@ const v3 = (extra = '') => `<d2:payload xmlns:sit="s"><sit:situation id="S1"><si
 const v1 = `<_0:d2LogicalModel xmlns:_0="x"><_0:situation id="A"><_0:situationRecord xsi:type="_0:MaintenanceWorks" id="B"><_0:roadNumber>AP-7</_0:roadNumber><_0:latitude>40.6</_0:latitude><_0:longitude>0.0</_0:longitude></_0:situationRecord></_0:situation></_0:d2LogicalModel>`;
 test('tráfico DATEX v3 y v1', () => {
   const t = Date.parse('2026-12-22T09:00:00+01:00'), a = N.leerDatex(v3(), 'dgt', t); assert.equal(a[0].que, 'Accidente'); assert.equal(a[0].via, 'A-4');
-  const r = N.incidenciasEnRuta(a, recta); assert.equal(r.length, 1); assert.ok(Math.abs(r[0].hasta - r[0].km - 5.6) < .2);
+  const r = N.incidenciasEnRuta(a, recta, 'ida'); assert.equal(r.length, 1); assert.ok(Math.abs(r[0].hasta - r[0].km - 5.6) < .2);
   assert.equal(N.leerDatex(v3('<com:overallEndTime>2026-12-22T08:00:00+01:00</com:overallEndTime>'), 'dgt', t).length, 0);
   const b = N.leerDatex(v1, 'sct', t); assert.equal(b[0].que, 'Obras'); assert.equal(b[0].via, 'AP-7'); assert.throws(() => N.leerDatex('<html>403</html>', 'x'));
+});
+test('sentido de las incidencias', () => {
+  const t = Date.parse('2026-12-22T09:00:00+01:00'), con = r => N.incidenciasEnRuta(N.leerDatex(v3().replace('<loc:from>', `<loc:tpegDirection>${r}</loc:tpegDirection><loc:from>`), 'dgt', t), recta, 'ida');
+  assert.equal(con('northBound')[0].seguro, true); assert.equal(con('southWestBound').length, 0); assert.equal(con('eastBound')[0].seguro, null);
+});
+test('GML del SCT', () => {
+  const f = (c, s, n) => `<gml:featureMember><cite:mct2_v_afectacions_data fid="x"><cite:geom><gml:Point><gml:coordinates xmlns:gml="g" decimal=".">0.001,40.2</gml:coordinates></gml:Point></cite:geom><cite:identificador>1</cite:identificador><cite:carretera>${c}</cite:carretera><cite:causa>Circulació</cite:causa><cite:cap_a>TARRAGONA</cite:cap_a><cite:data>Tue, 22 Dec 2026 13:32:27 GMT</cite:data><cite:nivell>${n}</cite:nivell><cite:sentit>${s}</cite:sentit><cite:descripcio>Circulació amb retencions</cite:descripcio><cite:descripcio_tipus>Retenció</cite:descripcio_tipus></cite:mct2_v_afectacions_data></gml:featureMember>`;
+  const l = N.leerSct(`<wfs:FeatureCollection>${f('AP-7', 'Creixent', 3)}${f('A-2', 'Decreixent', 2)}</wfs:FeatureCollection>`);
+  assert.deepEqual(l.map(i => [i.que, i.via, i.sentido]), [['Retención', 'AP-7', 'ida'], ['Tráfico intenso', 'A-2', null]]); assert.equal(N.incidenciasEnRuta(l, recta, 'vuelta').length, 1);
 });

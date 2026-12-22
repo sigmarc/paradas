@@ -79,7 +79,7 @@ async function cargarLugares() { try { lugares = (await dato('lugares.json')).l;
 async function cargarTrafico() {
   const r = await Promise.allSettled(['dgt', 'sct'].map(f => json(`${RAMA}trafico-${f}.json?${Math.floor(Date.now() / 12e4)}`)));
   const ok = r.filter(x => x.status === 'fulfilled').map(x => x.value);
-  if (ok.length) { trafTs = { ts: Math.min(...ok.map(x => x.ts)), falta: ok.length < 2 ? (r[0].status === 'rejected' ? 'de fuera de Cataluña' : 'de Cataluña') : '' }; trafBruto = ok.flatMap(x => x.l); incid = N.incidenciasEnRuta(trafBruto, ruta); }
+  if (ok.length) { trafTs = { ts: Math.min(...ok.map(x => x.ts)), falta: ok.length < 2 ? (r[0].status === 'rejected' ? 'de fuera de Cataluña' : 'de Cataluña') : '' }; trafBruto = ok.flatMap(x => x.l); incid = N.incidenciasEnRuta(trafBruto, ruta, st.sentido); }
   pintaIncid(); pinta();
 }
 function recalcular() {
@@ -174,7 +174,7 @@ function pintaDetalle() {
     c.innerHTML = `<div class="filtros"><button data-f="1" aria-pressed="${aj.soloAptas}">Con baño y bar</button><button data-f="0" aria-pressed="${!aj.soloAptas}">Todas</button><button data-f="g" aria-pressed="${aj.grandes}">Grandes marcas</button></div>` + (l.map(e => fila(e, e.id === barata ? 'La más barata de las próximas' : e.id === cerca ? 'La primera' : '')).join('') || '<p class="nota">No hay ninguna por delante. Prueba con «Todas».</p>') + (!precios?.l.length ? '<p class="nota"><b>El Ministerio no responde: no hay precios.</b> Se reintenta al volver a abrir la app.</p>' : `<p class="nota">Precios de gasolina 95 del Ministerio, ${new Date(precios.ts).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Servicios según OpenStreetMap.</p>`);
   } else if (pest === 'trafico') {
     const l = incid.filter(i => i.hasta > st.km), v = trafTs && (Date.now() - trafTs.ts) / 6e4;
-    c.innerHTML = (l.map(i => `<div class="inc"><b class="g${i.g}">${i.que}${i.via ? ' en ' + esc(i.via) : ''}</b><b>${Math.max(0, Math.round(i.km - st.km))} km</b><span>${i.hasta - i.km > 1 ? `Tramo de ${Math.round(i.hasta - i.km)} km. ` : ''}${esc(i.texto)}${i.desde ? ` Desde las ${hora(i.desde)}.` : ''} Puede afectar solo al sentido contrario.</span></div>`).join('') || (trafTs ? '<p>No hay incidencias publicadas en lo que queda de ruta.</p>' : '<p>No hay datos de tráfico disponibles. Consulta Google Maps o Waze.</p>'))
+    c.innerHTML = (l.map(i => `<div class="inc"><b class="g${i.g}">${i.que}${i.via ? ' en ' + esc(i.via) : ''}</b><b>${Math.max(0, Math.round(i.km - st.km))} km</b><span>${i.hasta - i.km > 1 ? `Tramo de ${Math.round(i.hasta - i.km)} km. ` : ''}${esc(i.texto)}${i.desde ? ` Desde ${new Date(i.desde).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' })}.` : ''}${i.seguro ? '' : ' Puede ser en el sentido contrario.'}</span></div>`).join('') || (trafTs ? '<p>No hay incidencias publicadas en lo que queda de ruta.</p>' : '<p>No hay datos de tráfico disponibles. Consulta Google Maps o Waze.</p>'))
       + (trafTs ? `<p class="nota">DGT y Servei Català de Trànsit, hace ${dur(v)}.${v > 60 ? ' <b>Datos antiguos, no te fíes de ellos.</b>' : ''}${trafTs.falta ? ` Faltan los datos ${trafTs.falta}.` : ''}</p>` : '');
   } else {
     const T = ruta.tramo(st.km, ruta.total, aj.factor), m = media(), dat = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
@@ -274,7 +274,7 @@ $('#b-bebe').onclick = () => {
   else { st.bebe = { duerme: true, desde: ahora() }; abrir(false); }
   guarda(); pinta();
 };
-$('#sentido').onclick = () => { if (modo !== 'plan' || !ruta) return; st.sentido = st.sentido === 'ida' ? 'vuelta' : 'ida'; st.km = 0; ruta = rutas[st.sentido]; guarda(); pintaRuta(); incid = N.incidenciasEnRuta(trafBruto, ruta); pintaIncid(); recalcular(); verRuta(); };
+$('#sentido').onclick = () => { if (modo !== 'plan' || !ruta) return; st.sentido = st.sentido === 'ida' ? 'vuelta' : 'ida'; st.km = 0; ruta = rutas[st.sentido]; guarda(); pintaRuta(); incid = N.incidenciasEnRuta(trafBruto, ruta, st.sentido); pintaIncid(); recalcular(); verRuta(); };
 $('#asa').onclick = () => abrir($('#detalle').hidden);
 let y0 = null; $('#asa').addEventListener('touchstart', e => y0 = e.touches[0].clientY, { passive: true });
 $('#asa').addEventListener('touchend', e => { const d = e.changedTouches[0].clientY - y0; if (Math.abs(d) > 25) { e.preventDefault(); abrir(d < 0); } });
