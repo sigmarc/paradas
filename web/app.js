@@ -86,9 +86,11 @@ function recalcular() {
   if (!ruta || !precios && !lugares.length) return;
   // Sin precios todavía: se muestran las gasolineras de OpenStreetMap, sin precio.
   const base = precios?.l.length ? precios.l : lugares.map(l => ({ id: 'o' + l.id, marca: l.marca || 'Gasolinera', dir: '', loc: '', hor: '', la: l.la, lo: l.lo, eur: null }));
-  est = N.fusionar(base, lugares, ruta, st.sentido).map(e => { const m = mis[e.id] || {}; const x = { ...e, ...Object.fromEntries(['bar', 'bano'].filter(k => m[k]).map(k => [k, m[k]])), mio: m, cambiador: m.cambiador === 'si' || (e.cambiador && m.cambiador !== 'no') }; x.n = N.nivel(x); return x; });
+  est = N.fusionar(base, lugares, ruta, st.sentido).map(e => { const m = mio(e); const x = { ...e, ...Object.fromEntries(['bar', 'bano'].filter(k => m[k]).map(k => [k, m[k]])), mio: m, cambiador: m.cambiador === 'si' || (e.cambiador && m.cambiador !== 'no') }; x.n = N.nivel(x); return x; });
   pintaGas(); pinta();
 }
+// Las correcciones valen aunque la gasolinera cambie de identificador (Ministerio u OpenStreetMap).
+function mio(e) { return mis[e.id] || Object.values(mis).find(m => m.la && N.km(m, e) < .1) || {}; }
 const visibles = () => est.filter(e => !e.mio.oculta && (aj.grandes || e.tipo !== 'grande'));
 
 // ---------- Cálculos ----------
@@ -101,6 +103,7 @@ const media = () => { const l = est.map(e => e.eur).filter(Boolean); return l.le
 function mover(k) {
   k = Math.max(0, Math.min(ruta.total, k));
   if (k > st.km) st.litros = Math.max(0, st.litros - ruta.tramo(st.km, k, aj.factor).litros);
+  else if (st.km - k < .3) return; // el GPS baila unos metros: retroceder y avanzar no debe gastar gasolina
   st.km = k; guarda();
 }
 
@@ -129,7 +132,7 @@ function pintaGas() {
   }
 }
 function pintaIncid() { capaInc.clearLayers(); for (const i of incid) L.marker([i.la, i.lo], { icon: icono(`aviso g${i.g}`, ''), zIndexOffset: 1200, title: i.que }).on('click', () => { pest = 'trafico'; abrir(true); }).addTo(capaInc); }
-const serv = e => [e.bano === 'si' ? 'baño' : e.bano === 'prob' ? 'baño (por el bar)' : e.bano === 'no' ? 'sin baño' : 'baño sin confirmar', e.bar === 'si' ? (e.barInfo?.m > 60 ? `bar a ${e.barInfo.m} m` : 'bar') : e.bar === 'no' ? 'sin bar' : 'bar sin confirmar', e.cambiador ? 'cambiador' : ''].filter(Boolean).join(', ');
+const serv = e => [e.bano === 'si' ? 'baño' : e.bano === 'prob' ? 'baño (por el bar)' : e.bano === 'no' ? 'sin baño' : 'baño sin confirmar', e.bar === 'si' ? 'bar' : e.barInfo && !e.mio.bar ? `bar cercano a ${e.barInfo.m} m` : e.bar === 'no' ? 'sin bar' : 'bar sin confirmar', e.cambiador ? 'cambiador' : ''].filter(Boolean).join(', ');
 const fila = (e, et = '') => `<button class="parada n${e.n}" data-id="${esc(e.id)}"><span class="totem">${e.eur ? dec(e.eur, 3) : '?'}</span><span class="nom">${esc([e.marca, e.loc].filter(Boolean).map(titulo).join(', '))}</span><span class="en">${dur(e.min)}</span><span class="sub">${et ? `<span class="eti">${et}</span> ` : ''}${Math.round(e.km - st.km)} km, desvío ${dec(e.desvio)} km, ${serv(e)}${e.ab === false ? ', <b>cerrada a esa hora</b>' : ''}</span></button>`;
 const cifra = (v, u, t, mal) => `<div class="cifra ${mal ? 'mal' : ''}"><b>${v}${u ? ` <small>${u}</small>` : ''}</b><span>${t}</span></div>`;
 function pinta() {
@@ -205,8 +208,8 @@ function ficha(id) {
   f.onclick = ev => {
     if (ev.target === f || ev.target.closest('.cerrar')) return f.close();
     const b = ev.target.closest('[data-v]'); let c = false;
-    if (b) { const k = b.parentElement.dataset.k; mis[id] = { ...mis[id], [k]: b.dataset.v || undefined }; c = true; }
-    if (ev.target.id === 'oculta') { mis[id] = { ...mis[id], oculta: ev.target.checked }; c = true; }
+    if (b) { const k = b.parentElement.dataset.k; mis[id] = { ...e.mio, la: e.la, lo: e.lo, [k]: b.dataset.v || undefined }; c = true; }
+    if (ev.target.id === 'oculta') { mis[id] = { ...e.mio, la: e.la, lo: e.lo, oculta: ev.target.checked }; c = true; }
     if (c) { mem.set('mis', mis); recalcular(); ficha(id); }
   };
   if (!f.open) f.showModal();
@@ -270,7 +273,7 @@ function simular() {
 // ---------- Eventos ----------
 $('#b-viaje').onclick = () => { if (ruta) modo === 'plan' ? iniciar() : terminar(); };
 $('#b-bebe').onclick = () => {
-  if (st.bebe?.duerme) { st.bebe = { duerme: false, desde: ahora() }; aj.soloAptas = true; pest = 'paradas'; abrir(true); $('#contenido').scrollTop = 0; }
+  if (st.bebe?.duerme) { st.bebe = { duerme: false, desde: ahora() }; aj.soloAptas = true; pest = 'paradas'; pintaGas(); abrir(true); $('#contenido').scrollTop = 0; }
   else { st.bebe = { duerme: true, desde: ahora() }; abrir(false); }
   guarda(); pinta();
 };

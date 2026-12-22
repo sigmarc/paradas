@@ -36,3 +36,7 @@ test('GML del SCT', () => {
   const l = N.leerSct(`<wfs:FeatureCollection>${f('AP-7', 'Creixent', 3)}${f('A-2', 'Decreixent', 2)}</wfs:FeatureCollection>`);
   assert.deepEqual(l.map(i => [i.que, i.via, i.sentido]), [['Retención', 'AP-7', 'ida'], ['Tráfico intenso', 'A-2', null]]); assert.equal(N.incidenciasEnRuta(l, recta, 'vuelta').length, 1);
 });
+test('un bar lejano no confirma la parada, ni el baño en autoservicio', () => {
+  const g = (marca, m) => N.nivel(N.fusionar([{ id: '1', marca, la: 40.2, lo: 0, eur: 1.4 }], [{ la: 40.2, lo: 0, bar: { n: '', m }, wc: null, d: { ida: 1 } }], recta, 'ida')[0]);
+  assert.equal(g('AVIA', 30), 3); assert.equal(g('AVIA', 120), 2); assert.equal(g('BALLENOIL', 30), 2); assert.equal(g('BALLENOIL', 120), 1);
+});

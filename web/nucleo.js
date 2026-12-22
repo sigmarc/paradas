@@ -6,6 +6,7 @@ export const PROVINCIAS = ['08', '43', '12', '46', '16', '02', '13', '23', '14']
 export const MINISTERIO = 'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvinciaProducto/';
 export const OSRM = 'https://router.project-osrm.org';
 export const MAX_DESVIO = 3;
+export const BAR_JUNTO = 75; // metros desde el centro de la gasolinera
 
 const R = 6371, rad = Math.PI / 180;
 export function km(a, b) {
@@ -152,8 +153,11 @@ export function fusionar(precios, lugares, ruta, sentido) {
     const tipo = tipoMarca(e.marca), medido = l?.d?.[sentido];
     const desvio = medido ?? q.dist * 1.3;
     if (desvio > MAX_DESVIO) continue;
-    let bar = l?.bar ? 'si' : tipo === 'auto' ? 'no' : '?';
-    let bano = l?.wc ? 'si' : l?.wc === false ? 'no' : l?.bar ? 'prob' : tipo === 'auto' ? 'no' : '?';
+    // Solo cuenta como «bar en la gasolinera» si está pegado a ella; uno más lejano se menciona, pero no la confirma.
+    const junto = !!l?.bar && l.bar.m <= BAR_JUNTO;
+    const bar = junto ? 'si' : tipo === 'auto' ? 'no' : '?';
+    // En las de autoservicio el bar es otro negocio: su baño no se da por hecho.
+    const bano = l?.wc ? 'si' : l?.wc === false ? 'no' : tipo === 'auto' ? (junto ? '?' : 'no') : junto ? 'prob' : '?';
     out.push({ ...e, km: q.km, desvio, aprox: medido == null, tipo, bar, bano, barInfo: l?.bar || null, cambiador: !!l?.cc, tienda: !!l?.tienda });
   }
   return out.sort((a, b) => a.km - b.km);

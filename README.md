@@ -12,7 +12,7 @@ Cada cambio en `web/` se publica solo en GitHub Pages: https://sigmarc.github.io
 | Incidencias | DGT y Servei Català de Trànsit, con GitHub Actions (rama `datos`) | cada 15 min aprox. |
 | Ruta, desvíos, baño, bar | OSRM y OpenStreetMap, con GitHub Actions | semanal |
 
-- «Baño (por el bar)»: OpenStreetMap no indica baño, pero hay un bar a menos de 130 m.
+- «Baño (por el bar)»: OpenStreetMap no indica baño, pero hay un bar a 75 m o menos del centro de la gasolinera.
 - El desvío es la mitad de los km extra por carretera respecto a seguir recto.
 - El consumo es una estimación por velocidad para el 1.2 PureTech 130 (curva en `web/nucleo.js`).
 
