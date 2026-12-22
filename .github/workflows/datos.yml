@@ -1,6 +1,6 @@
 name: Datos (ruta, servicios y tráfico)
 on:
-  schedule: [{ cron: '7,22,37,52 * * * *' }]
+  schedule: [{ cron: '3-59/14 * * * *' }]
   workflow_dispatch:
   push: { branches: [main], paths: ['scripts/**', 'web/nucleo.js', '.github/workflows/datos.yml'] }
 permissions: { contents: write, actions: write }

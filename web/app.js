@@ -83,8 +83,8 @@ async function cargarTrafico() {
   if (ok.length) { trafTs = { ts: Math.min(...ok.map(x => x.ts)), falta: ok.length < 2 ? (r[0].status === 'rejected' ? 'de fuera de Cataluña' : 'de Cataluña') : '' }; trafBruto = ok.flatMap(x => x.l); incid = N.incidenciasEnRuta(trafBruto, ruta, st.sentido); }
   pintaIncid(); pinta();
 }
-function recalcular() {
-  if (!ruta || !precios && !lugares.length) return;
+function recalcular() { if (!ruta || !precios && !lugares.length) return; calcular(); pintaGas(); pinta(); }
+function calcular() {
   // Sin precios todavía: se muestran las gasolineras de OpenStreetMap, sin precio.
   const base = precios?.l.length ? precios.l : lugares.map(l => ({ id: 'o' + l.id, marca: l.marca || 'Gasolinera', dir: '', loc: '', hor: '', la: l.la, lo: l.lo, eur: null }));
   est = N.fusionar(base, lugares, ruta, st.sentido).map(e => { const m = mio(e); const x = { ...e, ...Object.fromEntries(['bar', 'bano'].filter(k => m[k]).map(k => [k, m[k]])), mio: m, cambiador: m.cambiador === 'si' || (e.cambiador && m.cambiador !== 'no') }; x.n = N.nivel(x); return x; });
@@ -92,7 +92,6 @@ function recalcular() {
   const p = est.map(e => e.eur).filter(Boolean).sort((a, b) => a - b);
   corte = p.length ? { barata: p[Math.floor(p.length / 3)], media: p[Math.floor(p.length / 2)] } : null;
   for (const e of est) e.barata = !!corte && !!e.eur && e.eur <= corte.barata;
-  pintaGas(); pinta();
 }
 // Las correcciones valen aunque la gasolinera cambie de identificador (Ministerio u OpenStreetMap).
 function mio(e) { return mis[e.id] || Object.values(mis).find(m => m.la && N.km(m, e) < .1) || {}; }
@@ -182,7 +181,7 @@ function pintaDetalle() {
   if (pest === 'paradas') {
     let l = delante(); const buenas = l.filter(sirve).slice(0, 6), barata = buenas.length > 1 && buenas.every(e => e.eur) ? buenas.reduce((a, b) => b.eur < a.eur ? b : a).id : null, cerca = l.find(sirve)?.id;
     l = l.filter(e => aj.soloAptas ? e.n === 3 || e.mio.fav : true).slice(0, 40);
-    c.innerHTML = `<div class="filtros"><button data-f="1" aria-pressed="${aj.soloAptas}">Con baño y bar</button><button data-f="0" aria-pressed="${!aj.soloAptas}">Todas</button><button data-f="g" aria-pressed="${aj.grandes}">Grandes marcas</button><button data-f="v" aria-pressed="${aj.soloFav}">★ Favoritas</button></div><label class="campo" style="margin:8px 0 4px">Precio<select id="precio">${[['media', 'Descartar las caras'], ['barata', 'Solo las más baratas'], ['todas', 'Cualquier precio']].map(([v, t]) => `<option value="${v}" ${aj.precio === v ? 'selected' : ''}>${t}${corte && v !== 'todas' ? ` (hasta ${eur(corte[v])})` : ''}</option>`).join('')}</select></label>` + (l.map(e => fila(e, e.id === barata ? 'La más barata de las próximas' : e.id === cerca ? 'La primera' : '')).join('') || `<p class="nota">${aj.soloFav ? 'No tienes favoritas por delante. Abre una gasolinera y pulsa la estrella.' : 'No hay ninguna por delante. Prueba con «Todas» o cambia el precio.'}</p>`) + (!precios?.l.length ? '<p class="nota"><b>El Ministerio no responde: no hay precios.</b> Se reintenta al volver a abrir la app.</p>' : `<p class="nota">Precios de gasolina 95 del Ministerio, ${new Date(precios.ts).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Servicios según OpenStreetMap.</p>`);
+    c.innerHTML = `<div class="filtros"><button data-f="1" aria-pressed="${aj.soloAptas}">Con baño y bar</button><button data-f="0" aria-pressed="${!aj.soloAptas}">Todas</button><button data-f="g" aria-pressed="${aj.grandes}">Grandes marcas</button><button data-f="v" aria-pressed="${aj.soloFav}">★ Favoritas</button></div><label class="campo" style="margin:8px 0 4px">Precio<select id="precio">${[['media', 'Descartar las caras'], ['barata', 'Solo las más baratas'], ['todas', 'Cualquier precio']].map(([v, t]) => `<option value="${v}" ${aj.precio === v ? 'selected' : ''}>${t}${corte && v !== 'todas' ? ` (hasta ${eur(corte[v])})` : ''}</option>`).join('')}</select></label>` + (l.map(e => fila(e, e.id === barata ? 'La más barata de las próximas' : e.id === cerca ? 'La primera' : '')).join('') || `<p class="nota">${aj.soloFav ? 'No tienes favoritas por delante. Abre una gasolinera y pulsa la estrella.' : 'No hay ninguna por delante. Prueba con «Todas» o cambia el precio.'}</p>`) + (!precios?.l.length ? '<p class="nota"><b>El Ministerio no responde: no hay precios.</b> Se reintenta al volver a abrir la app.</p>' : `<p class="nota">Precios de gasolina 95 del Ministerio, ${new Date(precios.ts).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Servicios según OpenStreetMap.</p>`) + '<button class="sec" id="exportar" style="width:100%">Exportar estas paradas a Google Maps</button><p class="nota">Descarga un archivo KML con toda la ruta, ida y vuelta, y los filtros de arriba. Se importa en mymaps.google.com. Los precios quedan fijos a hoy.</p>';
   } else if (pest === 'trafico') {
     const l = incid.filter(i => i.hasta > st.km), v = trafTs && (Date.now() - trafTs.ts) / 6e4;
     c.innerHTML = (l.map(i => `<div class="inc"><b class="g${i.g}">${i.que}${i.via ? ' en ' + esc(i.via) : ''}</b><b>${Math.max(0, Math.round(i.km - st.km))} km</b><span>${i.hasta - i.km > 1 ? `Tramo de ${Math.round(i.hasta - i.km)} km. ` : ''}${esc(i.texto)}${i.desde ? ` Desde ${new Date(i.desde).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' })}.` : ''}${i.seguro ? '' : ' Puede ser en el sentido contrario.'}</span></div>`).join('') || (trafTs ? '<p>No hay incidencias publicadas en lo que queda de ruta.</p>' : '<p>No hay datos de tráfico disponibles. Consulta Google Maps o Waze.</p>'))
@@ -197,6 +196,27 @@ function pintaDetalle() {
   }
 }
 function abrir(si) { $('#detalle').hidden = !si; $('#asa').setAttribute('aria-expanded', si); if (ruta) { if (si) pintaDetalle(); pinta(); } }
+
+// ---------- Exportar a Google My Maps ----------
+// Lo mismo que se ve con los filtros actuales, en toda la ruta y en los dos sentidos.
+function paraExportar() {
+  const m = new Map(), antes = [ruta, st.sentido, est];
+  for (const s of ['ida', 'vuelta']) { ruta = rutas[s]; st.sentido = s; calcular(); for (const e of visibles()) if (e.mio.fav || !aj.soloAptas || e.n === 3) m.set(e.id, m.has(e.id) ? { ...m.get(e.id), sentidos: 'ida y vuelta' } : { ...e, sentidos: s }); }
+  [ruta, st.sentido, est] = antes; calcular();
+  return [...m.values()];
+}
+function exportar() {
+  const l = paraExportar(); if (!l.length) return;
+  const f = new Date(precios?.ts || Date.now()).toLocaleDateString('es-ES'), punto = e => {
+    const estilo = e.mio.fav ? 'favorita' : e.barata ? 'barata' : 'normal';
+    const d = [e.eur ? `Gasolina 95: ${eur(e.eur)} (${f})` : '', `Servicios: ${serv(e)}`, `Desvío: ${dec(e.desvio)} km`, `Sentido: ${e.sentidos}`, e.hor ? `Horario: ${e.hor}` : ''].filter(Boolean).join('\n');
+    return `<Placemark><name>${esc(`${e.mio.fav ? '★ ' : ''}${titulo(e.marca)}${e.eur ? ' ' + dec(e.eur, 2) + ' €' : ''}`)}</name><description>${esc(d)}</description><styleUrl>#${estilo}</styleUrl><Point><coordinates>${e.lo},${e.la},0</coordinates></Point></Placemark>`;
+  };
+  // En KML los colores van como AABBGGRR.
+  const estilos = [['favorita', 'ff1fd2ff'], ['barata', 'ff3e7a0b'], ['normal', 'ffa24a0b']].map(([n, c]) => `<Style id="${n}"><IconStyle><color>${c}</color><Icon><href>https://www.gstatic.com/mapspro/images/stock/503-wht-blank_maps.png</href></Icon></IconStyle></Style>`).join('');
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Paradas Terrassa-Córdoba ${f}</name>${estilos}${l.map(punto).join('')}</Document></kml>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' })); a.download = 'Paradas_Terrassa_Cordoba.kml'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+}
 
 // ---------- Ficha y ajustes ----------
 function ficha(id) {
@@ -298,6 +318,7 @@ $('#pestanas').onclick = e => { const b = e.target.closest('button'); if (b && r
 $('#panel').addEventListener('click', e => {
   const p = e.target.closest('.parada'); if (p) return ficha(p.dataset.id);
   const f = e.target.closest('[data-f]'); if (f) { if (f.dataset.f === 'g') aj.grandes = !aj.grandes; else if (f.dataset.f === 'v') aj.soloFav = !aj.soloFav; else aj.soloAptas = f.dataset.f === '1'; mem.set('ajustes', aj); pintaGas(); pinta(); }
+  if (e.target.id === 'exportar') exportar();
   if (e.target.id === 'lleno') { st.litros = aj.deposito; guarda(); pinta(); }
   if (e.target.id === 'parada') { st.descanso = ahora(); guarda(); pinta(); }
 });

@@ -1,0 +1,11 @@
+name: Sonda
+on: workflow_dispatch
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for u in https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v37.xml https://www.gencat.cat/transit/opendata/incidenciesGML.xml; do
+            echo "== $u"; curl -sSL -m 60 --compressed -H "Origin: https://sigmarc.github.io" -D - -o x -w "SIZE %{size_download} %{http_code}\n" "$u" | grep -iE "^HTTP|access-control|SIZE|content-encoding|last-modified" || true
+          done
