@@ -202,9 +202,9 @@ export function leerSct(xml) {
     const e = n => etiqueta(m[1], n) || '', [lo, la] = e('coordinates').split(',').map(Number); if (!la || !lo) continue;
     const t = e('descripcio_tipus'), todo = `${t} ${e('causa')} ${e('descripcio')}`, n = +e('nivell');
     const k = /accident/i.test(todo) ? ['Accidente', 3] : /retenc/i.test(t) ? (n >= 3 ? ['Retención', 2] : ['Tráfico intenso', 1]) : /obres/i.test(todo) ? ['Obras', 1] : /meteo|neu|pluja|boira|vent/i.test(todo) ? ['Meteorología', 2] : /cons/i.test(t) ? ['Conos en la calzada', 1] : ['Incidencia', 1];
-    const via = e('carretera'), s = e('sentit'), f = Date.parse(e('data'));
-    // En la AP-7 los kilómetros crecen hacia el sur, es decir, hacia Córdoba.
-    const sentido = !/^AP?-7$/.test(via) ? null : /^creixent/i.test(s) ? 'ida' : /^decreixent/i.test(s) ? 'vuelta' : null;
+    const via = e('carretera'), f = Date.parse(e('data'));
+    // Al sur de Barcelona, el destino indicado basta para saber el sentido en la AP-7.
+    const a = e('cap_a'), sentido = !/^AP?-7$/.test(via) || la > 41.6 ? null : /tarragona|val[eè]ncia|castell[oó]\b|tortosa|alacant/i.test(a) ? 'ida' : /barcelona|girona|fran[cç]a|jonquera/i.test(a) ? 'vuelta' : null;
     out.push({ id: e('identificador'), que: /tallad|tancad/i.test(e('descripcio')) && /calçada|carretera|via /i.test(e('descripcio')) ? k[0] + ', vía cortada' : k[0], g: k[1], pts: [{ la, lo }], via, texto: `${e('cap_a') ? `Hacia ${e('cap_a')}. ` : ''}${e('descripcio')}`.slice(0, 160), desde: f ? new Date(f).toISOString() : null, sentido, fuente: 'sct' });
   }
   return out;
@@ -222,6 +222,8 @@ export function incidenciasEnRuta(l, ruta, nombre, max = 0.35) {
   for (const i of [...l].sort((a, b) => b.g - a.g)) {
     const q = i.pts.map(p => ({ p, ...ruta.proyectar(p) })).filter(z => z.dist <= max).sort((a, b) => a.km - b.km);
     if (!q.length) continue;
+    // En autopista se descartan las carreteras secundarias que solo pasan cerca.
+    if (i.via && ruta.limite(q[0].km) >= 100 && !/^(AP?|C|B|V|E)-\d+$/.test(i.via)) continue;
     const seguro = mismoSentido(i, ruta, q[0].km, nombre); if (seguro === false) continue;
     const clave = i.que + Math.round(q[0].km); if (vistas.has(clave)) continue; vistas.add(clave);
     out.push({ ...i, seguro, km: q[0].km, hasta: q.at(-1).km, la: q[0].p.la, lo: q[0].p.lo });
